@@ -1,0 +1,36 @@
+[project]
+name = "table-parser"
+version = "0.1.0"
+description = "Extract tables from scanned PDFs (Ukrainian + Latin OCR) into CSV files"
+readme = "README.md"
+authors = [
+    { name = "avpav", email = "avdgian.pavel@gmail.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "img2table>=2.0.0",
+    "numpy>=2.2.6",
+    "opencv-contrib-python>=5.0.0.93",
+    "pypdfium2>=5.15.2",
+    "pytesseract>=0.3.13",
+]
+
+[project.scripts]
+table-parser = "cli.__main__:main"
+
+[tool.uv.build-backend]
+module-name = ["table_parser", "cli"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ty>=0.0.101",
+]
