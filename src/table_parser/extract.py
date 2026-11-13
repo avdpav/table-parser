@@ -8,7 +8,6 @@ from img2table.document import Image
 
 from table_parser.models import BBox, Table
 from table_parser.ocr import ocr_cell
-from table_parser.postprocess import clean_cell
 
 # Tesseract runs as a subprocess per cell, so threads parallelise fine.
 OCR_WORKERS = 8
@@ -38,7 +37,7 @@ def extract_tables(gray: np.ndarray, page: int, workers: int = OCR_WORKERS) -> l
                 for row in found_table.content.values()
             ]
             unique = list(dict.fromkeys(box for row in grid for box in row))
-            texts = dict(zip(unique, pool.map(lambda b: clean_cell(ocr_cell(deskewed, *b)), unique)))
+            texts = dict(zip(unique, pool.map(lambda b: ocr_cell(deskewed, *b), unique)))
 
             rows: list[list[str]] = []
             seen: set[tuple[int, int, int, int]] = set()

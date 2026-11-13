@@ -32,11 +32,12 @@ def _strip_edges(line: str) -> str:
 def clean_cell(text: str) -> str:
     if not text:
         return ""
+    # Checked before edge stripping, which would discard a lone "|".
+    if text.strip() in _LONE_ONE:
+        return "1"
     text = _HYPHEN_WRAP.sub("", text)
     text = _CODE_WRAP.sub("-", text)
     lines = [_strip_edges(ln) for ln in text.splitlines()]
     text = " ".join(ln for ln in lines if ln)
     text = re.sub(r"\s+", " ", text).strip()
-    if text in _LONE_ONE:
-        return "1"
     return _NUMERO.sub("№", text)

@@ -17,6 +17,7 @@ from table_parser.postprocess import clean_cell
         ("Ne з/п", "№ з/п"),
         ("ВИДА ЗАВОДСЬКЕ В ЗБ.", "ВИДА ЗАВОДСЬКЕ В ЗБ."),
         ("І", "1"),
+        ("|", "1"),  # not stripped as rule debris first
         ("", ""),
     ],
 )
