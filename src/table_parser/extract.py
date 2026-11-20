@@ -1,10 +1,12 @@
 from __future__ import annotations
+import img2table
 
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 from img2table.document import Image
+from img2table.tables.extraction import BBox as Img2TableBBox
 
 from table_parser.models import BBox, Table
 from table_parser.ocr import ocr_cell
@@ -33,14 +35,16 @@ def extract_tables(gray: np.ndarray, page: int, workers: int = OCR_WORKERS) -> l
     with ThreadPoolExecutor(workers) as pool:
         for index, found_table in enumerate(found, start=1):
             grid = [
-                [(c.bbox.x1, c.bbox.y1, c.bbox.x2, c.bbox.y2) for c in row]
+                [_to_bbox(c.bbox) for c in row]
                 for row in found_table.content.values()
             ]
             unique = list(dict.fromkeys(box for row in grid for box in row))
-            texts = dict(zip(unique, pool.map(lambda b: ocr_cell(deskewed, *b), unique)))
+            texts = dict(
+                zip(unique, pool.map(lambda b: ocr_cell(deskewed, b.x1, b.y1, b.x2, b.y2), unique))
+            )
 
             rows: list[list[str]] = []
-            seen: set[tuple[int, int, int, int]] = set()
+            seen: set[BBox] = set()
             for row in grid:
                 out: list[str] = []
                 for box in row:
@@ -50,6 +54,10 @@ def extract_tables(gray: np.ndarray, page: int, workers: int = OCR_WORKERS) -> l
                     seen.add(box)
                 rows.append(out)
 
-            b = found_table.bbox
-            tables.append(Table(page=page, index=index, rows=rows, bbox=BBox(b.x1, b.y1, b.x2, b.y2)))
+            tables.append(Table(page=page, index=index, rows=rows, bbox=_to_bbox(found_table.bbox)))
     return tables
+
+
+def _to_bbox(b: Img2TableBBox) -> BBox:
+    """Convert an img2table bbox into our own frozen (hashable) BBox."""
+    return BBox(b.x1, b.y1, b.x2, b.y2)
