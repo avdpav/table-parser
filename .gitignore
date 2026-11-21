@@ -11,3 +11,6 @@ wheels/
 
 # Parser output
 out/
+
+samples/
+STAGES.md
