@@ -19,6 +19,15 @@ LANG = "ukr+eng"
 ALT_LANG = "ukr"
 # Pixels cut from each side of a cell so table rules don't leak into OCR.
 INSET = 6
+# Inset used instead on the right side when text runs into the right rule
+# (right-aligned amounts): INSET would clip the last glyph, turning a cut
+# "0" into "C" and a cut "6" into "€". The rule is then removed by shape.
+EDGE_INSET = 2
+# A straight ink run at least this share of the crop's height (width) long
+# is a table rule; text strokes are far shorter.
+RULE_LENGTH = 0.7
+# Smallest component (px) that counts as a glyph clipped by the crop edge.
+MIN_GLYPH_AREA = 20
 PAD = 20
 # Below this many dark pixels (after removing rule remnants) a cell is empty.
 # A thin "1" at 300 dpi is only ~35 px, so keep this small.
@@ -61,12 +70,11 @@ class Word(NamedTuple):
 
 
 
-def _content(crop: np.ndarray) -> np.ndarray | None:
-    """Return `crop` trimmed to its text, or None if it holds no text.
+def _components(crop: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Ink components of `crop`: labels, stats and a per-label rule flag.
 
     Rule remnants are components that touch the crop border and are either
-    thin slivers or span most of the crop; they're whitened. Everything else
-    keeps its original gray levels: thin serif glyphs need their soft edges.
+    thin slivers or span most of the crop.
     """
     ink = (crop < DARK).astype(np.uint8)
     n, raw_labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
@@ -79,8 +87,48 @@ def _content(crop: np.ndarray) -> np.ndarray | None:
         sliver = bw <= RULE_THICKNESS or bh <= RULE_THICKNESS
         spans = bw >= 0.8 * w or bh >= 0.8 * h
         rule[i] = touches and (sliver or spans)
+    return labels, stats, rule
+
+
+def _clipped_right(crop: np.ndarray) -> bool:
+    """Whether a glyph runs into the right edge of `crop` (and so was cut)."""
+    _labels, stats, rule = _components(crop)
+    h, w = crop.shape
+    for i in range(1, len(stats)):
+        x, y, bw, bh, area = stats[i]
+        if rule[i] or area < MIN_GLYPH_AREA or bh >= SMALL_TEXT_HEIGHT:
+            continue
+        if x + bw >= w and y > 0 and y + bh < h:
+            return True
+    return False
+
+
+def _strip_rules(crop: np.ndarray) -> np.ndarray:
+    """Whiten long straight lines (table rules) in `crop`.
+
+    Unlike the component test of `_content`, this separates a rule from a
+    glyph that touches it.
+    """
+    ink = (crop < DARK).astype(np.uint8)
+    h, w = ink.shape
+    vertical = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(int(RULE_LENGTH * h), 15)))
+    horizontal = cv2.getStructuringElement(cv2.MORPH_RECT, (max(int(RULE_LENGTH * w), 15), 1))
+    lines = cv2.morphologyEx(ink, cv2.MORPH_OPEN, vertical) | cv2.morphologyEx(ink, cv2.MORPH_OPEN, horizontal)
+    lines = cv2.dilate(lines, np.ones((3, 3), np.uint8)).astype(bool)
+    out = crop.copy()
+    out[lines] = 255
+    return out
+
+
+def _content(crop: np.ndarray) -> np.ndarray | None:
+    """Return `crop` trimmed to its text, or None if it holds no text.
+
+    Rule remnants (see `_components`) are whitened. Everything else keeps
+    its original gray levels: thin serif glyphs need their soft edges.
+    """
+    labels, _stats, rule = _components(crop)
     rule_px = rule[labels]
-    text = ink.astype(bool) & ~rule_px
+    text = (labels > 0) & ~rule_px
     if int(text.sum()) < MIN_INK_PIXELS:
         return None
     clean = crop.copy()
@@ -194,11 +242,16 @@ def read_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = 
     rescues faint thin-serif scans where tesseract garbles or drops letters
     but can blur bold print), and tesseract's confidence picks the winner.
     Single-line text is upscaled instead of thickened, because thickening
-    merges the serifs of small glyphs ("11" -> "п").
+    merges the serifs of small glyphs ("11" -> "п"). Text that runs into
+    the right rule is re-cropped closer to it (see EDGE_INSET).
     """
     crop = gray[y1 + INSET : y2 - INSET, x1 + INSET : x2 - INSET]
     if crop.size == 0:
         return NOTHING
+    if _clipped_right(crop):
+        # Right side only: widening the left too lets rule residue in as a
+        # leading "І", and left-aligned text isn't clipped in practice.
+        crop = _strip_rules(gray[y1 + INSET : y2 - INSET, x1 + INSET : x2 - EDGE_INSET])
     content = _content(crop)
     if content is None:
         return NOTHING
