@@ -14,3 +14,6 @@ out/
 
 samples/
 STAGES.md
+
+# Private sample-based tests (see README "Testing")
+tests/local/
