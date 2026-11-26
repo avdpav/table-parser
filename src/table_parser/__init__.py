@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from table_parser.csv_writer import write_csvs
@@ -13,10 +14,18 @@ from table_parser.render import render_pages
 __all__ = ["BBox", "Table", "parse_pdf", "write_csvs"]
 
 
-def parse_pdf(pdf: str | Path | bytes) -> list[Table]:
-    """Return every ruled table found in `pdf`, in page order."""
+def parse_pdf(
+    pdf: str | Path | bytes,
+    rotations: Mapping[int, int] | None = None,
+) -> list[Table]:
+    """Return every ruled table found in `pdf`, in page order.
+
+    `rotations` maps a 1-based page number to a clockwise rotation in degrees
+    (0, 90, 180 or 270), for scans that were saved turned the wrong way.
+    Raises `ValueError` for a page outside the PDF or an unsupported angle.
+    """
     tables: list[Table] = []
-    for page_no, rgb in enumerate(render_pages(pdf), start=1):
+    for page_no, rgb in enumerate(render_pages(pdf, rotations=rotations), start=1):
         tables.extend(extract_tables(to_clean_gray(rgb), page=page_no))
     return tables
 
