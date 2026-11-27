@@ -15,7 +15,13 @@ from table_parser.ocr import ocr_cell
 OCR_WORKERS = 8
 
 
-def extract_tables(gray: np.ndarray, page: int, workers: int = OCR_WORKERS) -> list[Table]:
+def extract_tables(
+    gray: np.ndarray,
+    page: int,
+    workers: int = OCR_WORKERS,
+    dec_sep: str | None = None,
+    thousands_sep: str | None = None,
+) -> list[Table]:
     """Detect ruled tables on a grayscale page and OCR every cell.
 
     img2table finds the grid (after deskewing the page). The text is then
@@ -40,13 +46,13 @@ def extract_tables(gray: np.ndarray, page: int, workers: int = OCR_WORKERS) -> l
             ]
             unique = list(dict.fromkeys(box for row in grid for box in row))
             texts = dict(
-                zip(unique, pool.map(lambda b: ocr_cell(deskewed, b.x1, b.y1, b.x2, b.y2), unique))
+                zip(unique, pool.map(lambda b: ocr_cell(deskewed, b.x1, b.y1, b.x2, b.y2, dec_sep=dec_sep, thousands_sep=thousands_sep), unique))
             )
 
-            rows: list[list[str]] = []
+            rows: list[list[str | float]] = []
             seen: set[BBox] = set()
             for row in grid:
-                out: list[str] = []
+                out: list[str | float] = []
                 for box in row:
                     # A merged cell repeats across the slots it spans; keep
                     # its value only in the first (top-left) one.

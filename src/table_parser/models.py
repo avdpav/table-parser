@@ -21,7 +21,7 @@ class Table:
 
     page: int  # 1-based page number
     index: int  # 1-based index of the table on its page
-    rows: list[list[str]]
+    rows: list[list[str | float]]
     bbox: BBox | None = field(default=None, compare=False)
 
     @property

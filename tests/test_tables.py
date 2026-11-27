@@ -12,11 +12,11 @@ from __future__ import annotations
 import cv2
 
 from conftest import CellCase, TableCase
-from scoring import cell_accuracy, load_csv, mismatches, normalize
+from scoring import cell_accuracy, cell_matches, load_csv, mismatches, normalize
 from table_parser.ocr import ocr_cell
 
 
-def _find(parsed, case: TableCase) -> list[list[str]]:
+def _find(parsed, case: TableCase) -> list[list[str | float]]:
     for t in parsed(case.pdf, case.rotate):
         if t.page == case.page and t.index == case.table:
             return t.rows
@@ -46,7 +46,9 @@ def test_cell_ocr(cell_case: CellCase):
     h, w = img.shape
     got = ocr_cell(img, 0, 0, w, h)
     want = cell_case.expected
-    if cell_case.match == "exact":
+    if isinstance(got, float):
+        assert cell_matches(got, want), f"got {got!r}, want {want!r}"
+    elif cell_case.match == "exact":
         assert got == want
     elif cell_case.match == "contains":
         assert want in got

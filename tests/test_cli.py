@@ -30,8 +30,13 @@ def test_parse_rotation_rejects(text):
 def stub_parse(monkeypatch):
     calls: list[dict] = []
 
-    def fake_parse_pdf(pdf, rotations=None):
-        calls.append({"pdf": Path(pdf), "rotations": rotations})
+    def fake_parse_pdf(pdf, rotations=None, decimal_sep=None, thousands_sep=None):
+        calls.append({
+            "pdf": Path(pdf),
+            "rotations": rotations,
+            "decimal_sep": decimal_sep,
+            "thousands_sep": thousands_sep,
+        })
         return [Table(page=1, index=1, rows=[["a", "b"], ["1", "2"]])]
 
     monkeypatch.setattr(cli, "parse_pdf", fake_parse_pdf)
@@ -51,7 +56,14 @@ def test_default_output_dir(stub_parse, pdf, tmp_path, monkeypatch):
     out = tmp_path / "out" / "doc" / "doc_p1_t1.csv"
     with out.open(encoding="utf-8-sig", newline="") as fh:
         assert list(csv.reader(fh)) == [["a", "b"], ["1", "2"]]
-    assert stub_parse == [{"pdf": pdf, "rotations": {}}]
+    assert stub_parse == [{"pdf": pdf, "rotations": {}, "decimal_sep": None, "thousands_sep": None}]
+
+
+def test_separator_options(stub_parse, pdf, tmp_path):
+    argv = [str(pdf), "-o", str(tmp_path), "--decimal-separator", ",", "--thousands-separator", " "]
+    assert cli.main(argv) == 0
+    assert stub_parse[0]["decimal_sep"] == ","
+    assert stub_parse[0]["thousands_sep"] == " "
 
 
 def test_output_option_and_rotations(stub_parse, pdf, tmp_path):
@@ -82,7 +94,7 @@ def test_bad_rotation_value_is_an_error(stub_parse, pdf):
 
 
 def test_rotation_page_out_of_range_is_an_error(pdf, monkeypatch, capsys):
-    def fake_parse_pdf(pdf, rotations=None):
+    def fake_parse_pdf(pdf, rotations=None, **kwargs):
         raise ValueError("cannot rotate page 7, PDF has 3 page(s)")
 
     monkeypatch.setattr(cli, "parse_pdf", fake_parse_pdf)

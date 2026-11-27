@@ -34,7 +34,7 @@ class CellCase:
     """A single cell image to OCR and compare against an expected text."""
 
     image: Path
-    expected: str
+    expected: str | float
     match: str = "normalized"
 
 
@@ -70,7 +70,7 @@ def _cell_case(entry: dict, base: Path) -> CellCase:
     match = entry.get("match", "normalized")
     if match not in MATCH_MODES:
         raise pytest.UsageError(f"{entry['image']}: match must be one of {', '.join(MATCH_MODES)}")
-    return CellCase(image=base / entry["image"], expected=str(entry["expected"]), match=match)
+    return CellCase(image=base / entry["image"], expected=entry["expected"], match=match)
 
 
 def _load_cases(config: pytest.Config) -> tuple[list[TableCase], list[CellCase]]:

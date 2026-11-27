@@ -60,6 +60,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="rotate page PAGE (1-based) clockwise by DEG degrees, a multiple "
         "of 90, before parsing; can be repeated",
     )
+    parser.add_argument(
+        "--decimal-separator",
+        type=str,
+        default=None,
+        metavar="DEC_SEP",
+        help="which decimal separator is used for numbers in the PDF"
+    )
+    parser.add_argument(
+        "--thousands-separator",
+        type=str,
+        default=None,
+        metavar="THOUSANDS_SEP",
+        help="which separator is used to separate thousands in numbers in the PDF"
+    )
     return parser
 
 
@@ -80,9 +94,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     out_dir: Path = args.output or DEFAULT_OUTPUT_ROOT / pdf.stem
 
+    decimal_sep: str = args.decimal_separator
+    thousands_sep: str = args.thousands_separator
+
     started = time.perf_counter()
     try:
-        tables = parse_pdf(pdf, rotations=rotations)
+        tables = parse_pdf(
+                           pdf,
+                           rotations=rotations,
+                           decimal_sep=decimal_sep,
+                           thousands_sep=thousands_sep
+                       )
     except ValueError as exc:
         parser.error(f"--rotate: {exc}")
     except pdfium.PdfiumError as exc:

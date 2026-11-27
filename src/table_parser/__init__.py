@@ -17,6 +17,8 @@ __all__ = ["BBox", "Table", "parse_pdf", "write_csvs"]
 def parse_pdf(
     pdf: str | Path | bytes,
     rotations: Mapping[int, int] | None = None,
+    decimal_sep: str | None = None,
+    thousands_sep: str | None = None,
 ) -> list[Table]:
     """Return every ruled table found in `pdf`, in page order.
 
@@ -26,6 +28,6 @@ def parse_pdf(
     """
     tables: list[Table] = []
     for page_no, rgb in enumerate(render_pages(pdf, rotations=rotations), start=1):
-        tables.extend(extract_tables(to_clean_gray(rgb), page=page_no))
+        tables.extend(extract_tables(to_clean_gray(rgb), page=page_no, dec_sep=decimal_sep, thousands_sep=thousands_sep))
     return tables
 

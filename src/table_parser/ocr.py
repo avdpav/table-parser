@@ -267,5 +267,21 @@ def read_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = 
     return best
 
 
-def ocr_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = LANG) -> str:
-    return read_cell(gray, x1, y1, x2, y2, lang).text
+def ocr_cell(
+    gray: np.ndarray,
+    x1: int, y1: int, x2: int, y2: int,
+    lang: str = LANG,
+    dec_sep: str | None = None,
+    thousands_sep: str | None = None,
+) -> str | float:
+    txt: str = read_cell(gray, x1, y1, x2, y2, lang).text
+
+    try:
+        if thousands_sep:
+            txt = txt.replace(thousands_sep, "")
+        if dec_sep:
+            txt = txt.replace(dec_sep, ".")
+
+        return float(txt)
+    except ValueError:
+        return txt
