@@ -1,6 +1,6 @@
 """Command-line interface: parse the tables of one scanned PDF into CSV files.
 
-    table-parser INPUT.pdf [-o DIR] [--rotate PAGE:DEG ...]
+    table-parser INPUT.pdf [-o DIR] [--rotate PAGE:DEG ...] [--lang LANG]
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from table_parser import parse_pdf, write_csvs
+from table_parser import DEFAULT_LANGUAGE, LANGUAGES, parse_pdf, write_csvs
 
 DEFAULT_OUTPUT_ROOT = Path("out")
 
@@ -74,6 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="THOUSANDS_SEP",
         help="which separator is used to separate thousands in numbers in the PDF"
     )
+    parser.add_argument(
+        "--lang",
+        choices=sorted(LANGUAGES),
+        default=DEFAULT_LANGUAGE,
+        help=f"language of the text in the PDF (default: {DEFAULT_LANGUAGE})",
+    )
     return parser
 
 
@@ -103,7 +109,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                            pdf,
                            rotations=rotations,
                            decimal_sep=decimal_sep,
-                           thousands_sep=thousands_sep
+                           thousands_sep=thousands_sep,
+                           language=args.lang,
                        )
     except ValueError as exc:
         parser.error(f"--rotate: {exc}")

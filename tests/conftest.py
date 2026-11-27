@@ -12,7 +12,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from table_parser import Table, parse_pdf
+from table_parser import DEFAULT_LANGUAGE, LANGUAGES, Table, parse_pdf
 
 MATCH_MODES = ("exact", "normalized", "contains")
 
@@ -27,6 +27,7 @@ class TableCase:
     table: int
     min_accuracy: float = 1.0
     rotate: dict[int, int] = field(default_factory=dict)
+    lang: str = DEFAULT_LANGUAGE
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class CellCase:
     image: Path
     expected: str | float
     match: str = "normalized"
+    lang: str = DEFAULT_LANGUAGE
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -45,6 +47,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         type=Path,
         help="TOML manifest of [[table]] and [[cell]] cases for tests/test_tables.py (see README)",
     )
+
+
+def _lang(entry: dict, name: str) -> str:
+    lang = entry.get("lang", DEFAULT_LANGUAGE)
+    if lang not in LANGUAGES:
+        raise pytest.UsageError(f"{name}: lang must be one of {', '.join(sorted(LANGUAGES))}")
+    return lang
 
 
 def _table_case(entry: dict, base: Path) -> TableCase:
@@ -63,6 +72,7 @@ def _table_case(entry: dict, base: Path) -> TableCase:
         table=int(table),
         min_accuracy=float(entry.get("min_accuracy", 1.0)),
         rotate={int(p): int(d) % 360 for p, d in entry.get("rotate", {}).items()},
+        lang=_lang(entry, expected.name),
     )
 
 
@@ -70,7 +80,9 @@ def _cell_case(entry: dict, base: Path) -> CellCase:
     match = entry.get("match", "normalized")
     if match not in MATCH_MODES:
         raise pytest.UsageError(f"{entry['image']}: match must be one of {', '.join(MATCH_MODES)}")
-    return CellCase(image=base / entry["image"], expected=entry["expected"], match=match)
+    return CellCase(
+        image=base / entry["image"], expected=entry["expected"], match=match, lang=_lang(entry, entry["image"])
+    )
 
 
 def _load_cases(config: pytest.Config) -> tuple[list[TableCase], list[CellCase]]:
@@ -101,17 +113,17 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
         metafunc.parametrize("cell_case", params or [no_cases])
 
 
-_cache: dict[tuple[Path, tuple[tuple[int, int], ...]], list[Table]] = {}
+_cache: dict[tuple[Path, tuple[tuple[int, int], ...], str], list[Table]] = {}
 
 
 @pytest.fixture(scope="session")
 def parsed():
-    """Parse a PDF once per test session (per set of rotations)."""
+    """Parse a PDF once per test session (per set of rotations and language)."""
 
-    def get(pdf: Path, rotations: dict[int, int] | None = None) -> list[Table]:
-        key = (pdf, tuple(sorted((rotations or {}).items())))
+    def get(pdf: Path, rotations: dict[int, int] | None = None, lang: str = DEFAULT_LANGUAGE) -> list[Table]:
+        key = (pdf, tuple(sorted((rotations or {}).items())), lang)
         if key not in _cache:
-            _cache[key] = parse_pdf(pdf, rotations=rotations or None)
+            _cache[key] = parse_pdf(pdf, rotations=rotations or None, language=lang)
         return _cache[key]
 
     return get

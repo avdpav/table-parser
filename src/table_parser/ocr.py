@@ -7,16 +7,14 @@ import cv2
 import numpy as np
 import pytesseract
 
-from table_parser.postprocess import clean_cell
-from table_parser.script import cell_case, has_latin, prefer_alt, unify
+from table_parser.language import Language
+from table_parser.languages import DEFAULT_LANGUAGE, get_language
+from table_parser.models import Word
 
 # We parallelise across cells ourselves; letting every tesseract process
 # also spin up OpenMP threads oversubscribes the CPU (~20x slower).
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
-LANG = "ukr+eng"
-# Second opinion for words LANG reads as Latin (see table_parser.script).
-ALT_LANG = "ukr"
 # Pixels cut from each side of a cell so table rules don't leak into OCR.
 INSET = 6
 # Inset used instead on the right side when text runs into the right rule
@@ -59,15 +57,6 @@ class Reading(NamedTuple):
 
 
 NOTHING = Reading("", -1.0)
-
-
-class Word(NamedTuple):
-    text: str
-    confidence: float
-    box: tuple[int, int, int, int]  # left, top, width, height
-    line: tuple[int, int, int]  # tesseract block, paragraph, line
-
-
 
 
 def _components(crop: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -170,60 +159,25 @@ def _join(words: list[Word]) -> str:
     return "\n".join(" ".join(ws) for ws in lines.values())
 
 
-def _overlaps(a: Word, b: Word) -> bool:
-    """Same word in two readings: boxes share most of the narrower width."""
-    ax, ay, aw, ah = a.box
-    bx, by, bw, bh = b.box
-    dx = min(ax + aw, bx + bw) - max(ax, bx)
-    dy = min(ay + ah, by + bh) - max(ay, by)
-    return dy > 0 and dx >= 0.5 * min(aw, bw)
+def _read(img: np.ndarray, lang: Language) -> Reading:
+    """OCR a trimmed text image with `lang`'s model.
 
-
-def _merge(primary: list[Word], alt: list[Word]) -> list[Word]:
-    """Replace `primary` words by their `alt` reading where `prefer_alt` says so.
-
-    Only words that match one-to-one are compared; where the two readings
-    split the text into words differently, `primary` is kept.
-    """
-    matches = [[j for j, b in enumerate(alt) if _overlaps(a, b)] for a in primary]
-    claims = [0] * len(alt)
-    for js in matches:
-        for j in js:
-            claims[j] += 1
-    texts = [w.text for w in primary]
-    out: list[Word] = []
-    for i, (word, js) in enumerate(zip(primary, matches)):
-        if len(js) == 1 and claims[js[0]] == 1:
-            other = alt[js[0]]
-            context = cell_case(texts[:i] + texts[i + 1 :])
-            if prefer_alt(word.text, word.confidence, other.text, other.confidence, context):
-                word = word._replace(text=other.text, confidence=other.confidence)
-        out.append(word)
-    return out
-
-
-def _read(img: np.ndarray, lang: str) -> Reading:
-    """OCR a trimmed text image; the text is cleaned with `clean_cell`.
-
-    With the default `ukr+eng`, a reading that contains Latin letters is
-    re-read with `ukr` alone and the two are merged word by word, since
-    `ukr+eng` often reads Cyrillic words as Latin look-alikes.
+    The words are then adjusted by `lang.refine` (which may re-read the
+    image with another model) and the text is cleaned with `lang.clean`.
     """
     img = _pad(img)
     for psm in PSMS:
-        words = _words(img, lang, psm)
+        words = _words(img, lang.tesseract, psm)
         # Judged after cleaning: a read of pure rule debris (e.g. "]") is
         # no reading at all, so the next psm gets its chance.
-        if not clean_cell(_join(words)):
+        if not lang.clean(_join(words)):
             continue
-        if lang == LANG and any(has_latin(w.text) for w in words):
-            words = _merge(words, _words(img, ALT_LANG, psm))
-        words = [w._replace(text=unify(w.text)) for w in words]
-        return Reading(clean_cell(_join(words)), sum(w.confidence for w in words) / len(words))
+        words = lang.refine(words, lambda model, psm=psm: _words(img, model, psm))
+        return Reading(lang.clean(_join(words)), sum(w.confidence for w in words) / len(words))
     return NOTHING
 
 
-def _read_small(content: np.ndarray, lang: str) -> Reading:
+def _read_small(content: np.ndarray, lang: Language) -> Reading:
     """Read single-line text, upscaled: tesseract often drops a lone thin
     "1" at native size. Upscaling more only when needed, since bigger isn't
     uniformly better ("11" turns into "1" at 3x on some scans)."""
@@ -235,7 +189,9 @@ def _read_small(content: np.ndarray, lang: str) -> Reading:
     return NOTHING
 
 
-def read_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = LANG) -> Reading:
+def read_cell(
+    gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: Language | str = DEFAULT_LANGUAGE
+) -> Reading:
     """OCR one table cell and return its cleaned text.
 
     Regular text is read twice, as-is and with thickened strokes (which
@@ -244,7 +200,9 @@ def read_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = 
     Single-line text is upscaled instead of thickened, because thickening
     merges the serifs of small glyphs ("11" -> "п"). Text that runs into
     the right rule is re-cropped closer to it (see EDGE_INSET).
+    `lang` is a strategy or a code registered in `table_parser.languages`.
     """
+    lang = get_language(lang)
     crop = gray[y1 + INSET : y2 - INSET, x1 + INSET : x2 - INSET]
     if crop.size == 0:
         return NOTHING
@@ -270,7 +228,7 @@ def read_cell(gray: np.ndarray, x1: int, y1: int, x2: int, y2: int, lang: str = 
 def ocr_cell(
     gray: np.ndarray,
     x1: int, y1: int, x2: int, y2: int,
-    lang: str = LANG,
+    lang: Language | str = DEFAULT_LANGUAGE,
     dec_sep: str | None = None,
     thousands_sep: str | None = None,
 ) -> str | float:

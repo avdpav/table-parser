@@ -2,7 +2,7 @@
 
 import pytest
 
-from table_parser.script import case_class, cell_case, is_lookalike, is_valid, prefer_alt, script_of, unify
+from table_parser.ukr_eng.script import case_class, cell_case, is_lookalike, is_valid, prefer_alt, script_of, unify
 
 
 @pytest.mark.parametrize(

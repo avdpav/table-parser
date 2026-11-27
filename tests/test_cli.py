@@ -30,12 +30,13 @@ def test_parse_rotation_rejects(text):
 def stub_parse(monkeypatch):
     calls: list[dict] = []
 
-    def fake_parse_pdf(pdf, rotations=None, decimal_sep=None, thousands_sep=None):
+    def fake_parse_pdf(pdf, rotations=None, decimal_sep=None, thousands_sep=None, language=None):
         calls.append({
             "pdf": Path(pdf),
             "rotations": rotations,
             "decimal_sep": decimal_sep,
             "thousands_sep": thousands_sep,
+            "language": language,
         })
         return [Table(page=1, index=1, rows=[["a", "b"], ["1", "2"]])]
 
@@ -56,7 +57,9 @@ def test_default_output_dir(stub_parse, pdf, tmp_path, monkeypatch):
     out = tmp_path / "out" / "doc" / "doc_p1_t1.csv"
     with out.open(encoding="utf-8-sig", newline="") as fh:
         assert list(csv.reader(fh)) == [["a", "b"], ["1", "2"]]
-    assert stub_parse == [{"pdf": pdf, "rotations": {}, "decimal_sep": None, "thousands_sep": None}]
+    assert stub_parse == [
+        {"pdf": pdf, "rotations": {}, "decimal_sep": None, "thousands_sep": None, "language": "ukr+eng"}
+    ]
 
 
 def test_separator_options(stub_parse, pdf, tmp_path):
@@ -64,6 +67,19 @@ def test_separator_options(stub_parse, pdf, tmp_path):
     assert cli.main(argv) == 0
     assert stub_parse[0]["decimal_sep"] == ","
     assert stub_parse[0]["thousands_sep"] == " "
+
+
+def test_lang_option(stub_parse, pdf, tmp_path):
+    assert cli.main([str(pdf), "-o", str(tmp_path), "--lang", "eng"]) == 0
+    assert stub_parse[0]["language"] == "eng"
+
+
+def test_unknown_lang_is_an_error(stub_parse, pdf, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([str(pdf), "--lang", "fr"])
+    assert exc.value.code == 2
+    assert "invalid choice: 'fr'" in capsys.readouterr().err
+    assert stub_parse == []
 
 
 def test_output_option_and_rotations(stub_parse, pdf, tmp_path):

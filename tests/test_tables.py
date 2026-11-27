@@ -17,7 +17,7 @@ from table_parser.ocr import ocr_cell
 
 
 def _find(parsed, case: TableCase) -> list[list[str | float]]:
-    for t in parsed(case.pdf, case.rotate):
+    for t in parsed(case.pdf, case.rotate, case.lang):
         if t.page == case.page and t.index == case.table:
             return t.rows
     raise AssertionError(f"table {case.table} on page {case.page} not found in {case.pdf.name}")
@@ -44,7 +44,7 @@ def test_cell_ocr(cell_case: CellCase):
     img = cv2.imread(str(cell_case.image), cv2.IMREAD_GRAYSCALE)
     assert img is not None, f"cannot read image {cell_case.image}"
     h, w = img.shape
-    got = ocr_cell(img, 0, 0, w, h)
+    got = ocr_cell(img, 0, 0, w, h, lang=cell_case.lang)
     want = cell_case.expected
     if isinstance(got, float):
         assert cell_matches(got, want), f"got {got!r}, want {want!r}"

@@ -8,6 +8,7 @@ import numpy as np
 from img2table.document import Image
 from img2table.tables.extraction import BBox as Img2TableBBox
 
+from table_parser.language import Language
 from table_parser.models import BBox, Table
 from table_parser.ocr import ocr_cell
 
@@ -18,6 +19,7 @@ OCR_WORKERS = 8
 def extract_tables(
     gray: np.ndarray,
     page: int,
+    lang: Language,
     workers: int = OCR_WORKERS,
     dec_sep: str | None = None,
     thousands_sep: str | None = None,
@@ -26,7 +28,7 @@ def extract_tables(
 
     img2table finds the grid (after deskewing the page). The text is then
     read per cell from the deskewed image, which gives much cleaner results
-    than page-level OCR mapped onto cells.
+    than page-level OCR mapped onto cells, using the `lang` strategy.
     """
     ok, encoded = cv2.imencode(".png", gray)
     if not ok:
@@ -46,7 +48,7 @@ def extract_tables(
             ]
             unique = list(dict.fromkeys(box for row in grid for box in row))
             texts = dict(
-                zip(unique, pool.map(lambda b: ocr_cell(deskewed, b.x1, b.y1, b.x2, b.y2, dec_sep=dec_sep, thousands_sep=thousands_sep), unique))
+                zip(unique, pool.map(lambda b: ocr_cell(deskewed, b.x1, b.y1, b.x2, b.y2, lang=lang, dec_sep=dec_sep, thousands_sep=thousands_sep), unique))
             )
 
             rows: list[list[str | float]] = []
